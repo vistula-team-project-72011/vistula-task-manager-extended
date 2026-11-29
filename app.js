@@ -1,301 +1,503 @@
-// Application State
 const state = {
-    supabaseUrl: '',
-    supabaseKey: '',
-    tableName: 'tasks',
-    editingTaskId: null,
-    tasksCache: []
+  supabaseUrl: '',
+  supabasePublishableKey: '',
+  tableName: 'tasks',
+  categoriesTableName: 'categories',
+  categories: [],
+  tasks: [],
+  editingTaskId: null,
+  selectedCategoryId: '',
+  completionFilter: 'all'
 };
 
-// API Helper for Headers
-function getHeaders() {
-    return {
-        'apikey': state.supabaseKey,
-        'Authorization': `Bearer ${state.supabaseKey}`,
-        'Content-Type': 'application/json',
-        'Prefer': 'return=representation'
-    };
+const els = {
+  statusMessage: document.getElementById('status-message'),
+  categoryForm: document.getElementById('category-form'),
+  categoryNameInput: document.getElementById('category-name-input'),
+  categoryList: document.getElementById('category-list'),
+  taskForm: document.getElementById('task-form'),
+  taskFormHeading: document.getElementById('task-form-heading'),
+  taskSubmitBtn: document.getElementById('task-submit-btn'),
+  cancelEditBtn: document.getElementById('cancel-edit-btn'),
+  taskTitle: document.getElementById('task-title'),
+  taskDescription: document.getElementById('task-description'),
+  taskCategory: document.getElementById('task-category'),
+  filterCategory: document.getElementById('filter-category'),
+  filterStatus: document.getElementById('filter-status'),
+  taskList: document.getElementById('task-list')
+};
+
+function showStatus(message, isError = false) {
+  if (!els.statusMessage) return;
+  els.statusMessage.textContent = message;
+  els.statusMessage.classList.toggle('is-error', Boolean(isError));
+  els.statusMessage.classList.toggle('is-success', !isError && Boolean(message));
 }
 
-// Initialize Application
-async function initApp() {
-    try {
-        const response = await fetch('config.json');
-        if (!response.ok) throw new Error('Failed to load config.json');
+function getHeaders(extraHeaders = {}) {
+  return {
+    apikey: state.supabasePublishableKey,
+    Authorization: `Bearer ${state.supabasePublishableKey}`,
+    'Content-Type': 'application/json',
+    ...extraHeaders
+  };
+}
 
-        const config = await response.json();
-        state.supabaseUrl = config.supabaseUrl;
-        state.supabaseKey = config.supabasePublishableKey;
-        state.tableName = config.tableName;
+async function loadConfig() {
+  const response = await fetch('config.json', { cache: 'no-store' });
+  if (!response.ok) {
+    throw new Error('Failed to load config.json');
+  }
+  const config = await response.json();
+  state.supabaseUrl = String(config.supabaseUrl || '').replace(/\/+$/, '');
+  state.supabasePublishableKey = String(config.supabasePublishableKey || '').trim();
+  state.tableName = String(config.tableName || 'tasks').trim();
 
-        await fetchTasks();
-    } catch (error) {
-        showStatus('Error initializing application. Check config.json.', true);
-        console.error(error);
+  if (!state.supabaseUrl || !state.supabasePublishableKey) {
+    throw new Error('Missing supabaseUrl or supabasePublishableKey in config.json');
+  }
+}
+
+function getCategoryNameById(categoryId) {
+  if (categoryId === null || categoryId === undefined || categoryId === '') {
+    return 'Uncategorized';
+  }
+  const match = state.categories.find((cat) => String(cat.id) === String(categoryId));
+  return match ? match.name : 'Uncategorized';
+}
+
+function renderCategories() {
+  if (els.categoryList) {
+    els.categoryList.innerHTML = '';
+    if (state.categories.length === 0) {
+      const empty = document.createElement('span');
+      empty.className = 'muted-text';
+      empty.textContent = 'No categories yet.';
+      els.categoryList.appendChild(empty);
+    } else {
+      state.categories.forEach((category) => {
+        const chip = document.createElement('span');
+        chip.className = 'category-chip';
+        chip.textContent = category.name;
+        els.categoryList.appendChild(chip);
+      });
     }
+  }
+
+  const currentFormCategory = els.taskCategory ? els.taskCategory.value : '';
+  if (els.taskCategory) {
+    els.taskCategory.innerHTML = '<option value="">Uncategorized</option>';
+    state.categories.forEach((category) => {
+      const option = document.createElement('option');
+      option.value = String(category.id);
+      option.textContent = category.name;
+      els.taskCategory.appendChild(option);
+    });
+    if (currentFormCategory) {
+      els.taskCategory.value = currentFormCategory;
+    }
+  }
+
+  if (els.filterCategory) {
+    els.filterCategory.innerHTML = '<option value="">All Categories</option>';
+    state.categories.forEach((category) => {
+      const option = document.createElement('option');
+      option.value = String(category.id);
+      option.textContent = category.name;
+      els.filterCategory.appendChild(option);
+    });
+    els.filterCategory.value = state.selectedCategoryId || '';
+  }
 }
 
-// --- CRUD Operations ---
+async function fetchCategories() {
+  const url = `${state.supabaseUrl}/rest/v1/${state.categoriesTableName}?select=*&order=name.asc`;
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: getHeaders()
+  });
 
-// READ: Fetch all tasks
+  if (!response.ok) {
+    throw new Error(`Failed to fetch categories (${response.status})`);
+  }
+
+  state.categories = await response.json();
+  renderCategories();
+}
+
+async function createCategory(name) {
+  const cleanName = String(name || '').trim();
+  if (!cleanName) {
+    showStatus('Please enter a category name.', true);
+    return;
+  }
+
+  try {
+    const url = `${state.supabaseUrl}/rest/v1/${state.categoriesTableName}`;
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: getHeaders({ Prefer: 'return=representation' }),
+      body: JSON.stringify({ name: cleanName })
+    });
+
+    if (!response.ok) {
+      throw new Error(`Failed to create category (${response.status})`);
+    }
+
+    const created = await response.json();
+    if (els.categoryNameInput) {
+      els.categoryNameInput.value = '';
+    }
+    await fetchCategories();
+    await fetchTasks();
+
+    const newCat = Array.isArray(created) ? created[0] : null;
+    if (newCat && els.taskCategory) {
+      els.taskCategory.value = String(newCat.id);
+    }
+
+    showStatus(`Category "${cleanName}" created!`);
+  } catch (error) {
+    console.error(error);
+    showStatus('Error creating category.', true);
+  }
+}
+
+function buildTasksQueryUrl() {
+  const params = new URLSearchParams();
+  params.set('select', '*,categories(name)');
+  params.set('order', 'id.desc');
+
+  if (state.selectedCategoryId) {
+    params.set('category_id', `eq.${state.selectedCategoryId}`);
+  }
+
+  if (state.completionFilter === 'incomplete') {
+    params.set('completed', 'eq.false');
+  } else if (state.completionFilter === 'completed') {
+    params.set('completed', 'eq.true');
+  }
+
+  return `${state.supabaseUrl}/rest/v1/${state.tableName}?${params.toString()}`;
+}
+
 async function fetchTasks() {
-    try {
-        const response = await fetch(`${state.supabaseUrl}/rest/v1/${state.tableName}?select=*&order=id.desc`, {
-            method: 'GET',
-            headers: getHeaders()
-        });
+  const url = buildTasksQueryUrl();
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: getHeaders()
+  });
 
-        if (!response.ok) throw new Error('Failed to fetch tasks');
+  if (!response.ok) {
+    throw new Error(`Failed to fetch tasks (${response.status})`);
+  }
 
-        const tasks = await response.json();
-        state.tasksCache = Array.isArray(tasks) ? tasks : [];
-        renderTasks(state.tasksCache);
-    } catch (error) {
-        showStatus('Error fetching tasks.', true);
-        console.error(error);
-    }
-}
-
-// CREATE or UPDATE via form: Add a new task or save edits if editing
-async function handleFormSubmit(event) {
-    event.preventDefault();
-
-    const title = document.getElementById('task-title').value.trim();
-    const description = document.getElementById('task-description').value.trim();
-
-    if (!title) {
-        showStatus('Task title cannot be empty.', true);
-        return;
-    }
-
-    if (state.editingTaskId !== null) {
-        try {
-            await submitTaskUpdate(state.editingTaskId, title, description);
-            resetTaskForm();
-        } catch (error) {
-            showStatus('Error editing task.', true);
-            console.error(error);
-        }
-        return;
-    }
-
-    const newTask = {
-        title: title,
-        description: description,
-        completed: false
-    };
-
-    try {
-        const response = await fetch(`${state.supabaseUrl}/rest/v1/${state.tableName}`, {
-            method: 'POST',
-            headers: getHeaders(),
-            body: JSON.stringify(newTask)
-        });
-
-        if (!response.ok) throw new Error('Failed to create task');
-
-        resetTaskForm();
-        showStatus('Task added successfully!');
-        await fetchTasks();
-    } catch (error) {
-        showStatus('Error adding task.', true);
-        console.error(error);
-    }
-}
-
-// Keep addTask callable directly if referenced
-async function addTask(event) {
-    return handleFormSubmit(event);
-}
-
-function populateFormForEdit(taskId) {
-    const task = state.tasksCache.find(item => String(item.id) === String(taskId));
-    if (!task) return;
-
-    document.getElementById('task-title').value = task.title ?? '';
-    document.getElementById('task-description').value = task.description ?? '';
-    const submitBtn = document.getElementById('task-submit');
-    if (submitBtn) submitBtn.textContent = 'Update Task';
+  state.tasks = await response.json();
+  renderTasks();
 }
 
 function resetTaskForm() {
-    const form = document.getElementById('task-form');
-    if (form) form.reset();
-    const submitBtn = document.getElementById('task-submit');
-    if (submitBtn) submitBtn.textContent = 'Save Task';
+  state.editingTaskId = null;
+  if (els.taskForm) {
+    els.taskForm.reset();
+  }
+  if (els.taskFormHeading) {
+    els.taskFormHeading.textContent = 'Add Task';
+  }
+  if (els.taskSubmitBtn) {
+    els.taskSubmitBtn.textContent = 'Add Task';
+  }
+  if (els.cancelEditBtn) {
+    els.cancelEditBtn.classList.add('hidden');
+  }
 }
 
-// UPDATE (Inline): Enter edit mode for a task
-function startEditTask(taskId) {
-    state.editingTaskId = String(taskId);
-    populateFormForEdit(state.editingTaskId);
-    renderTasks(state.tasksCache);
+function startEditingTask(task) {
+  state.editingTaskId = String(task.id);
+  if (els.taskTitle) {
+    els.taskTitle.value = task.title || '';
+  }
+  if (els.taskDescription) {
+    els.taskDescription.value = task.description || '';
+  }
+  if (els.taskCategory) {
+    els.taskCategory.value =
+      task.category_id === null || task.category_id === undefined ? '' : String(task.category_id);
+  }
+  if (els.taskFormHeading) {
+    els.taskFormHeading.textContent = 'Edit Task';
+  }
+  if (els.taskSubmitBtn) {
+    els.taskSubmitBtn.textContent = 'Save Changes';
+  }
+  if (els.cancelEditBtn) {
+    els.cancelEditBtn.classList.remove('hidden');
+  }
+  if (els.taskTitle) {
+    els.taskTitle.focus();
+  }
 }
 
-// UPDATE (Inline): Cancel edit mode
-function cancelEditTask() {
-    state.editingTaskId = null;
-    resetTaskForm();
-    renderTasks(state.tasksCache);
+async function createTask(payload) {
+  const url = `${state.supabaseUrl}/rest/v1/${state.tableName}`;
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: getHeaders({ Prefer: 'return=representation' }),
+    body: JSON.stringify(payload)
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to create task (${response.status})`);
+  }
+
+  resetTaskForm();
+  showStatus('Task added!');
+  await fetchTasks();
 }
 
-async function submitTaskUpdate(id, title, description) {
-    const response = await fetch(`${state.supabaseUrl}/rest/v1/${state.tableName}?id=eq.${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        headers: getHeaders(),
-        body: JSON.stringify({
-            title: title,
-            description: description
-        })
-    });
+async function updateTask(id, patchPayload) {
+  const url = `${state.supabaseUrl}/rest/v1/${state.tableName}?id=eq.${encodeURIComponent(id)}`;
+  const response = await fetch(url, {
+    method: 'PATCH',
+    headers: getHeaders({ Prefer: 'return=representation' }),
+    body: JSON.stringify(patchPayload)
+  });
 
-    if (!response.ok) throw new Error('Failed to edit task');
-
-    state.editingTaskId = null;
-    showStatus('Task edited successfully!');
-    await fetchTasks();
+  if (!response.ok) {
+    throw new Error(`Failed to update task (${response.status})`);
+  }
 }
 
-// UPDATE (Inline): Save edited title and description from inline inputs
-async function saveTaskEdit(id) {
-    const titleInput = document.getElementById(`edit-title-${id}`);
-    const descriptionInput = document.getElementById(`edit-description-${id}`);
-
-    const trimmedTitle = (titleInput ? titleInput.value : '').trim();
-    if (!trimmedTitle) {
-        showStatus('Task title cannot be empty.', true);
-        return;
-    }
-
-    const trimmedDescription = (descriptionInput ? descriptionInput.value : '').trim();
-
-    try {
-        await submitTaskUpdate(id, trimmedTitle, trimmedDescription);
-        resetTaskForm();
-    } catch (error) {
-        showStatus('Error editing task.', true);
-        console.error(error);
-    }
-}
-
-// UPDATE: Toggle task completion status
-async function updateTask(id, currentStatus) {
-    try {
-        const response = await fetch(`${state.supabaseUrl}/rest/v1/${state.tableName}?id=eq.${encodeURIComponent(id)}`, {
-            method: 'PATCH',
-            headers: getHeaders(),
-            body: JSON.stringify({ completed: !currentStatus })
-        });
-
-        if (!response.ok) throw new Error('Failed to update task');
-
-        showStatus('Task updated successfully!');
-        await fetchTasks();
-    } catch (error) {
-        showStatus('Error updating task.', true);
-        console.error(error);
-    }
-}
-
-// DELETE: Remove a task immediately (no blocking confirmation dialog for automated tests)
+// DELETE: Remove a task immediately (no blocking confirmation dialog for automated tests)[cite: 17]
 async function deleteTask(id) {
-    try {
-        const response = await fetch(`${state.supabaseUrl}/rest/v1/${state.tableName}?id=eq.${encodeURIComponent(id)}`, {
-            method: 'DELETE',
-            headers: getHeaders()
-        });
+  try {
+    const response = await fetch(
+      `${state.supabaseUrl}/rest/v1/${state.tableName}?id=eq.${encodeURIComponent(id)}`,
+      {
+        method: 'DELETE',
+        headers: getHeaders()
+      }
+    );
 
-        if (!response.ok) throw new Error('Failed to delete task');
+    if (!response.ok) throw new Error('Failed to delete task');
 
-        if (state.editingTaskId === String(id)) {
-            state.editingTaskId = null;
-            resetTaskForm();
-        }
-        showStatus('Task deleted!');
-        await fetchTasks();
-    } catch (error) {
-        showStatus('Error deleting task.', true);
-        console.error(error);
+    if (state.editingTaskId === String(id)) {
+      resetTaskForm();
     }
+    showStatus('Task deleted!');
+    await fetchTasks();
+  } catch (error) {
+    showStatus('Error deleting task.', true);
+    console.error(error);
+  }
 }
 
-// --- UI Rendering ---
+function renderTasks() {
+  if (!els.taskList) return;
+  els.taskList.innerHTML = '';
 
-function escapeHtml(value) {
-    return String(value ?? '').replace(/[&<>"']/g, char => ({
-        '&': '&amp;',
-        '<': '&lt;',
-        '>': '&gt;',
-        '"': '&quot;',
-        "'": '&#39;'
-    }[char]));
-}
+  if (state.tasks.length === 0) {
+    const emptyItem = document.createElement('li');
+    emptyItem.className = 'empty-state';
+    emptyItem.textContent = 'No tasks match the current filters.';
+    els.taskList.appendChild(emptyItem);
+    return;
+  }
 
-function renderTasks(tasks) {
-    const taskList = document.getElementById('task-list');
-    taskList.innerHTML = '';
+  state.tasks.forEach((task) => {
+    const li = document.createElement('li');
+    li.className = `task-item${task.completed ? ' is-completed' : ''}`;
 
-    tasks.forEach(task => {
-        const taskElement = document.createElement('div');
-        const taskIdStr = String(task.id);
+    const mainCol = document.createElement('div');
+    mainCol.className = 'task-main';
 
-        taskElement.className = 'task-item';
-        taskElement.setAttribute('data-id', taskIdStr);
-        taskElement.style.border = "1px solid #ccc";
-        taskElement.style.margin = "10px 0";
-        taskElement.style.padding = "10px";
+    const topLine = document.createElement('div');
+    topLine.className = 'task-top-line';
 
-        const safeTitle = escapeHtml(task.title);
-        const safeDescription = escapeHtml(task.description || 'No description');
-        const encodedId = escapeHtml(JSON.stringify(taskIdStr));
-        const safeIdAttr = escapeHtml(taskIdStr);
-
-        if (state.editingTaskId === taskIdStr) {
-            const rawTitleAttr = escapeHtml(task.title ?? '');
-            const rawDescriptionAttr = escapeHtml(task.description ?? '');
-
-            taskElement.innerHTML = `
-                <h3 class="task-title">${safeTitle}</h3>
-                <p class="task-description">${safeDescription}</p>
-                <p class="task-status"><strong>Status:</strong> ${task.completed ? 'Completed' : 'Pending'}</p>
-                <div style="margin-bottom: 8px;">
-                    <label><strong>Title:</strong></label><br>
-                    <input type="text" id="edit-title-${safeIdAttr}" value="${rawTitleAttr}" style="width: 100%; max-width: 400px; margin-top: 4px;">
-                </div>
-                <div style="margin-bottom: 8px;">
-                    <label><strong>Description:</strong></label><br>
-                    <input type="text" id="edit-description-${safeIdAttr}" value="${rawDescriptionAttr}" style="width: 100%; max-width: 400px; margin-top: 4px;">
-                </div>
-                <button onclick="saveTaskEdit(${encodedId})">Save</button>
-                <button onclick="cancelEditTask()" style="margin-left: 10px;">Cancel</button>
-                <button class="toggle-task" onclick="updateTask(${encodedId}, ${Boolean(task.completed)})" style="margin-left: 10px;">Toggle Status</button>
-                <button class="edit-task" onclick="startEditTask(${encodedId})" style="margin-left: 10px;">Edit</button>
-                <button class="delete-task" onclick="deleteTask(${encodedId})" style="color: red; margin-left: 10px;">Delete</button>
-            `;
-        } else {
-            taskElement.innerHTML = `
-                <h3 class="task-title">${safeTitle}</h3>
-                <p class="task-description">${safeDescription}</p>
-                <p class="task-status"><strong>Status:</strong> ${task.completed ? 'Completed' : 'Pending'}</p>
-                <button class="toggle-task" onclick="updateTask(${encodedId}, ${Boolean(task.completed)})">Toggle Status</button>
-                <button class="edit-task" onclick="startEditTask(${encodedId})" style="margin-left: 10px;">Edit</button>
-                <button class="delete-task" onclick="deleteTask(${encodedId})" style="color: red; margin-left: 10px;">Delete</button>
-            `;
-        }
-
-        taskList.appendChild(taskElement);
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = Boolean(task.completed);
+    checkbox.setAttribute('aria-label', `Mark "${task.title}" as completed`);
+    checkbox.addEventListener('change', async () => {
+      try {
+        await updateTask(task.id, { completed: checkbox.checked });
+        showStatus(checkbox.checked ? 'Task marked completed!' : 'Task marked incomplete!');
+        await fetchTasks();
+      } catch (error) {
+        console.error(error);
+        showStatus('Error updating task status.', true);
+      }
     });
+
+    const titleEl = document.createElement('span');
+    titleEl.className = 'task-title';
+    titleEl.textContent = task.title;
+
+    const categoryBadge = document.createElement('span');
+    categoryBadge.className = 'task-category-badge';
+    const embeddedName =
+      task.categories && typeof task.categories === 'object' && task.categories.name
+        ? task.categories.name
+        : getCategoryNameById(task.category_id);
+    categoryBadge.textContent = embeddedName;
+
+    topLine.appendChild(checkbox);
+    topLine.appendChild(titleEl);
+    topLine.appendChild(categoryBadge);
+    mainCol.appendChild(topLine);
+
+    if (task.description) {
+      const descEl = document.createElement('p');
+      descEl.className = 'task-description';
+      descEl.textContent = task.description;
+      mainCol.appendChild(descEl);
+    }
+
+    const controlsCol = document.createElement('div');
+    controlsCol.className = 'task-controls';
+
+    const quickCategorySelect = document.createElement('select');
+    quickCategorySelect.className = 'inline-category-select';
+    quickCategorySelect.setAttribute('aria-label', `Category for "${task.title}"`);
+
+    const noneOption = document.createElement('option');
+    noneOption.value = '';
+    noneOption.textContent = 'Uncategorized';
+    quickCategorySelect.appendChild(noneOption);
+
+    state.categories.forEach((cat) => {
+      const opt = document.createElement('option');
+      opt.value = String(cat.id);
+      opt.textContent = cat.name;
+      quickCategorySelect.appendChild(opt);
+    });
+
+    quickCategorySelect.value =
+      task.category_id === null || task.category_id === undefined ? '' : String(task.category_id);
+
+    quickCategorySelect.addEventListener('change', async () => {
+      const nextCategoryId = quickCategorySelect.value ? Number(quickCategorySelect.value) : null;
+      try {
+        await updateTask(task.id, { category_id: nextCategoryId });
+        showStatus('Task category updated!');
+        await fetchTasks();
+      } catch (error) {
+        console.error(error);
+        showStatus('Error changing task category.', true);
+      }
+    });
+
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'btn btn-small btn-secondary';
+    editBtn.textContent = 'Edit';
+    editBtn.addEventListener('click', () => startEditingTask(task));
+
+    const deleteBtn = document.createElement('button');
+    deleteBtn.type = 'button';
+    deleteBtn.className = 'btn btn-small btn-danger';
+    deleteBtn.textContent = 'Delete';
+    deleteBtn.addEventListener('click', () => deleteTask(task.id));
+
+    controlsCol.appendChild(quickCategorySelect);
+    controlsCol.appendChild(editBtn);
+    controlsCol.appendChild(deleteBtn);
+
+    li.appendChild(mainCol);
+    li.appendChild(controlsCol);
+    els.taskList.appendChild(li);
+  });
 }
 
-function showStatus(message, isError = false) {
-    const statusDiv = document.getElementById('status-message');
-    statusDiv.textContent = message;
-    statusDiv.style.color = isError ? 'red' : 'green';
-    setTimeout(() => { statusDiv.textContent = ''; }, 3000);
+function bindEvents() {
+  if (els.categoryForm) {
+    els.categoryForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      await createCategory(els.categoryNameInput ? els.categoryNameInput.value : '');
+    });
+  }
+
+  if (els.taskForm) {
+    els.taskForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const title = els.taskTitle ? els.taskTitle.value.trim() : '';
+      const description = els.taskDescription ? els.taskDescription.value.trim() : '';
+      const rawCategory = els.taskCategory ? els.taskCategory.value : '';
+      const categoryId = rawCategory ? Number(rawCategory) : null;
+
+      if (!title) {
+        showStatus('Task title is required.', true);
+        return;
+      }
+
+      try {
+        if (state.editingTaskId) {
+          await updateTask(state.editingTaskId, {
+            title,
+            description: description || null,
+            category_id: categoryId
+          });
+          resetTaskForm();
+          showStatus('Task updated!');
+          await fetchTasks();
+        } else {
+          await createTask({
+            title,
+            description: description || null,
+            completed: false,
+            category_id: categoryId
+          });
+        }
+      } catch (error) {
+        console.error(error);
+        showStatus('Error saving task.', true);
+      }
+    });
+  }
+
+  if (els.cancelEditBtn) {
+    els.cancelEditBtn.addEventListener('click', () => {
+      resetTaskForm();
+      showStatus('Edit cancelled.');
+    });
+  }
+
+  if (els.filterCategory) {
+    els.filterCategory.addEventListener('change', async () => {
+      state.selectedCategoryId = els.filterCategory.value;
+      try {
+        await fetchTasks();
+      } catch (error) {
+        console.error(error);
+        showStatus('Error filtering tasks by category.', true);
+      }
+    });
+  }
+
+  if (els.filterStatus) {
+    els.filterStatus.addEventListener('change', async () => {
+      state.completionFilter = els.filterStatus.value;
+      try {
+        await fetchTasks();
+      } catch (error) {
+        console.error(error);
+        showStatus('Error filtering tasks by status.', true);
+      }
+    });
+  }
 }
 
-// --- Event Listeners ---
-document.getElementById('task-form').addEventListener('submit', handleFormSubmit);
+async function init() {
+  bindEvents();
+  try {
+    await loadConfig();
+    await fetchCategories();
+    await fetchTasks();
+    showStatus('Ready.');
+  } catch (error) {
+    console.error(error);
+    showStatus(error.message || 'Initialization failed.', true);
+  }
+}
 
-// Start the app
-initApp();
+document.addEventListener('DOMContentLoaded', init);

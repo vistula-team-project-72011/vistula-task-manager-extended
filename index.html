@@ -1,35 +1,98 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Task Manager</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Task Manager Extended</title>
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-    <!-- A. Page heading -->
-    <h1>Task Manager</h1>
-    <p>Student ID: <span id="student-id">72011</span></p>
+  <main class="container">
+    <header class="page-header">
+      <h1>Task Manager Extended</h1>
+      <p class="subtitle">Manage categories, assign task categories, and filter by category and status.</p>
+    </header>
 
-    <!-- B. Task form -->
-    <form id="task-form">
-        <input type="text" id="task-title" placeholder="Task Title" required>
-        <input type="text" id="task-description" placeholder="Task Description">
-        <button type="submit" id="task-submit">Save Task</button>
-    </form>
+    <div id="status-message" class="status-message" role="status" aria-live="polite"></div>
 
-    <!-- Status Message -->
-    <div id="status-message"></div>
+    <section class="card" aria-labelledby="categories-heading">
+      <div class="section-header">
+        <h2 id="categories-heading">Categories</h2>
+      </div>
 
-    <!-- C. Task list -->
-    <div id="task-list">
-        <!-- Tasks will be injected here by JavaScript -->
-    </div>
+      <form id="category-form" class="inline-form">
+        <label for="category-name-input" class="sr-only">New category name</label>
+        <input
+          id="category-name-input"
+          type="text"
+          placeholder="New category name (e.g., University, Work, Personal)"
+          required
+        />
+        <button type="submit" class="btn btn-secondary">Add Category</button>
+      </form>
 
-    <!-- D. Additional elements -->
-    <br>
-    <a href="contribution.html" id="contribution-link">View Team Contribution</a>
+      <div id="category-list" class="category-chips" aria-label="Available categories"></div>
+    </section>
 
-    <!-- Link to your JavaScript logic -->
-    <script src="app.js"></script>
+    <section class="card" aria-labelledby="task-form-heading">
+      <div class="section-header">
+        <h2 id="task-form-heading">Add Task</h2>
+        <button type="button" id="cancel-edit-btn" class="btn btn-ghost hidden">Cancel Edit</button>
+      </div>
+
+      <form id="task-form" class="task-form">
+        <div class="form-row">
+          <div class="form-field">
+            <label for="task-title">Title *</label>
+            <input id="task-title" type="text" placeholder="Enter task title" required />
+          </div>
+
+          <div class="form-field">
+            <label for="task-category">Category</label>
+            <select id="task-category">
+              <option value="">Uncategorized</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="task-description">Description</label>
+          <textarea id="task-description" rows="2" placeholder="Optional task description"></textarea>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" id="task-submit-btn" class="btn btn-primary">Add Task</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card" aria-labelledby="tasks-heading">
+      <div class="tasks-toolbar">
+        <h2 id="tasks-heading">Tasks</h2>
+
+        <div class="filters">
+          <div class="filter-group">
+            <label for="filter-category">Category</label>
+            <select id="filter-category">
+              <option value="">All Categories</option>
+            </select>
+          </div>
+
+          <div class="filter-group">
+            <label for="filter-status">Status</label>
+            <select id="filter-status">
+              <option value="all">All</option>
+              <option value="incomplete">Incomplete</option>
+              <option value="completed">Completed</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <ul id="task-list" class="task-list" aria-label="Task list"></ul>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
 </body>
 </html>
