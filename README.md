@@ -103,5 +103,5 @@ Every request includes the headers from `config.json`:
   ```
 
 ## Merged Pull Requests
-- **Partner's Pull Request (merged into this repository):** `PASTE_MERGED_PR_URL_HERE`
-- **Equivalent Pull Request (merged into partner's repository):** `PASTE_PARTNER_REPO_MERGED_PR_URL_HERE`
+- **Partner's Pull Request (merged into this repository):** https://github.com/vistula-team-project-72011/vistula-task-manager-extended/pull/1
+- **Equivalent Pull Request (merged into partner's repository):** https://github.com/vistula-team-project-73799/vistula-task-manager-extended/pull/1
