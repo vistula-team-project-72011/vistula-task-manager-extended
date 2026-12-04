@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Task Statistics</title>
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 1rem 0; }
+    .stat { background: var(--surface, #fff); border: 1px solid var(--border, #d0d7de); border-radius: var(--radius, 10px); padding: 14px; }
+    .stat-label { color: var(--muted, #57606a); font-size: 0.9rem; }
+    .stat-value { font-size: 1.8rem; font-weight: 700; }
+    #category-stats { width: 100%; border-collapse: collapse; margin-top: 0.5rem; }
+    #category-stats th, #category-stats td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border, #d0d7de); }
+    #category-stats td:last-child, #category-stats th:last-child { text-align: right; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header class="page-header">
+      <h1>Task Statistics</h1>
+      <p class="subtitle">Calculated live from the Supabase REST API.</p>
+      <p>Implemented by student ID: <strong id="contributor-student-id">73799</strong></p>
+    </header>
+
+    <p><a href="index.html">← Back to Task Manager</a></p>
+
+    <button type="button" id="refresh-statistics" class="btn btn-primary">Refresh Statistics</button>
+    <p id="stats-status" class="status-message" role="status" aria-live="polite"></p>
+
+    <section class="stats-grid" aria-label="Task statistics">
+      <div class="stat"><div class="stat-label">Total tasks</div><div class="stat-value" id="total-tasks">–</div></div>
+      <div class="stat"><div class="stat-label">Completed</div><div class="stat-value" id="completed-tasks">–</div></div>
+      <div class="stat"><div class="stat-label">Incomplete</div><div class="stat-value" id="incomplete-tasks">–</div></div>
+      <div class="stat"><div class="stat-label">Completed (%)</div><div class="stat-value" id="completed-percentage">–</div></div>
+    </section>
+
+    <section class="card" aria-labelledby="per-category-heading">
+      <h2 id="per-category-heading">Tasks per category</h2>
+      <table id="category-stats">
+        <thead><tr><th>Category</th><th>Tasks</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+    // Statistics page – contributed by student 73799 through a Pull Request.
+    // All numbers are calculated from data fetched from Supabase (nothing is hardcoded).
+    let config = null;
+
+    function headers() {
+      return {
+        apikey: config.supabasePublishableKey,
+        Authorization: 'Bearer ' + config.supabasePublishableKey
+      };
+    }
+
+    async function getJson(path) {
+      const res = await fetch(config.supabaseUrl.replace(/\/+$/, '') + '/rest/v1/' + path, { headers: headers() });
+      if (!res.ok) throw new Error('Request failed: ' + path + ' (' + res.status + ')');
+      return res.json();
+    }
+
+    async function loadStatistics() {
+      const status = document.getElementById('stats-status');
+      status.textContent = 'Loading…';
+      try {
+        if (!config) {
+          const res = await fetch('config.json', { cache: 'no-store' });
+          if (!res.ok) throw new Error('Could not load config.json');
+          config = await res.json();
+        }
+        const tasksTable = config.tableName || 'tasks';
+
+        // GET /tasks?select=id,completed,category_id  and  GET /categories?select=id,name
+        const [tasks, categories] = await Promise.all([
+          getJson(tasksTable + '?select=id,completed,category_id'),
+          getJson('categories?select=id,name&order=name.asc')
+        ]);
+
+        const total = tasks.length;
+        const completed = tasks.filter(t => t.completed).length;
+        const incomplete = total - completed;
+        const percentage = total === 0 ? 0 : Math.round((completed / total) * 1000) / 10;
+
+        document.getElementById('total-tasks').textContent = total;
+        document.getElementById('completed-tasks').textContent = completed;
+        document.getElementById('incomplete-tasks').textContent = incomplete;
+        document.getElementById('completed-percentage').textContent = percentage + '%';
+
+        // count tasks per category (categories with 0 tasks are shown too)
+        const counts = new Map(categories.map(c => [String(c.id), 0]));
+        let uncategorized = 0;
+        tasks.forEach(t => {
+          if (t.category_id === null || t.category_id === undefined) uncategorized++;
+          else counts.set(String(t.category_id), (counts.get(String(t.category_id)) || 0) + 1);
+        });
+
+        const rows = categories.map(c => [c.name, counts.get(String(c.id)) || 0]);
+        if (uncategorized > 0) rows.push(['Uncategorized', uncategorized]);
+
+        const tbody = document.querySelector('#category-stats tbody');
+        tbody.innerHTML = '';
+        rows.forEach(([name, count]) => {
+          const tr = document.createElement('tr');
+          const tdName = document.createElement('td');
+          const tdCount = document.createElement('td');
+          tdName.textContent = name; // textContent: safe against HTML injection
+          tdCount.textContent = count;
+          tr.append(tdName, tdCount);
+          tbody.appendChild(tr);
+        });
+
+        status.textContent = 'Updated at ' + new Date().toLocaleTimeString();
+      } catch (err) {
+        status.textContent = 'Error: ' + err.message;
+      }
+    }
+
+    document.getElementById('refresh-statistics').addEventListener('click', loadStatistics);
+    loadStatistics();
+  </script>
+</body>
+</html>
