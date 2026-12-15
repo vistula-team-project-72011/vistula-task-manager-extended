@@ -100,7 +100,7 @@ body {
   margin-bottom: 0.9rem;
 }
 
-.inline-form input {
+.inline-form input[type="text"] {
   flex: 1 1 260px;
 }
 
@@ -113,12 +113,19 @@ body {
 .category-chip {
   display: inline-flex;
   align-items: center;
+  gap: 0.4rem;
   padding: 0.25rem 0.7rem;
   border-radius: 999px;
   font-size: 0.85rem;
   font-weight: 500;
   background: var(--badge-bg);
   color: var(--badge-text);
+}
+
+.color-chip {
+  background: color-mix(in srgb, var(--swatch-color, var(--accent)) 16%, #ffffff);
+  color: var(--text);
+  border: 1px solid color-mix(in srgb, var(--swatch-color, var(--border)) 45%, transparent);
 }
 
 .task-form {
@@ -133,10 +140,32 @@ body {
   gap: 0.9rem;
 }
 
-@media (max-width: 640px) {
-  .form-row {
+.form-row-3 {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 0.9rem;
+}
+
+@media (max-width: 700px) {
+  .form-row,
+  .form-row-3 {
     grid-template-columns: 1fr;
   }
+}
+
+.inline-color-create {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.85rem;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.flex-grow {
+  flex: 1 1 220px;
 }
 
 .form-field {
@@ -163,9 +192,28 @@ select {
   background: var(--surface);
 }
 
+input[type="color"] {
+  width: 46px;
+  height: 38px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.color-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--swatch-color, var(--accent));
+}
+
 input[type="text"]:focus,
 textarea:focus,
-select:focus {
+select:focus,
+input[type="color"]:focus {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
   border-color: var(--accent);
@@ -257,8 +305,16 @@ select:focus {
   gap: 1rem;
   padding: 0.9rem 1rem;
   border: 1px solid var(--border);
+  border-left: 5px solid var(--task-color, var(--border));
   border-radius: 8px;
   background: var(--surface);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.task-item.has-color {
+  background: color-mix(in srgb, var(--task-color) 11%, var(--surface));
+  border-color: color-mix(in srgb, var(--task-color) 35%, var(--border));
+  border-left: 5px solid var(--task-color);
 }
 
 @media (max-width: 700px) {
@@ -288,13 +344,26 @@ select:focus {
   font-size: 1rem;
 }
 
-.task-category-badge {
+.task-category-badge,
+.task-color-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
   font-size: 0.78rem;
   font-weight: 600;
   padding: 0.15rem 0.55rem;
   border-radius: 999px;
+}
+
+.task-category-badge {
   background: var(--badge-bg);
   color: var(--badge-text);
+}
+
+.task-color-badge {
+  background: color-mix(in srgb, var(--swatch-color, #f3f4f6) 18%, #ffffff);
+  color: var(--text);
+  border: 1px solid color-mix(in srgb, var(--swatch-color, var(--border)) 45%, transparent);
 }
 
 .task-description {
@@ -334,4 +403,35 @@ select:focus {
 
 .hidden {
   display: none;
+}
+
+.form-row-4 {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1fr;
+  gap: 0.9rem;
+}
+
+@media (max-width: 820px) {
+  .form-row-4 {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 540px) {
+  .form-row-4 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.task-user-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #cbd5e1;
 }

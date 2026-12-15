@@ -10,7 +10,7 @@
   <main class="container">
     <header class="page-header">
       <h1>Task Manager Extended</h1>
-      <p class="subtitle">Manage categories, assign task categories, and filter by category and status.</p>
+      <p class="subtitle">Manage categories, colors, and users, assign them to tasks, and filter tasks.</p>
       <p><a href="statistics.html">View statistics</a></p>
     </header>
 
@@ -35,6 +35,51 @@
       <div id="category-list" class="category-chips" aria-label="Available categories"></div>
     </section>
 
+    <section class="card" aria-labelledby="colors-heading">
+      <div class="section-header">
+        <h2 id="colors-heading">Colors</h2>
+      </div>
+
+      <form id="color-form" class="inline-form">
+        <label for="color-name-input" class="sr-only">New color name</label>
+        <input
+          id="color-name-input"
+          type="text"
+          placeholder="New color name (e.g., Urgent, Review, Later)"
+          required
+        />
+        <label for="color-hex-input" class="sr-only">Color value</label>
+        <input
+          id="color-hex-input"
+          type="color"
+          value="#4f46e5"
+          title="Pick color"
+        />
+        <button type="submit" class="btn btn-secondary">Add Color</button>
+      </form>
+
+      <div id="color-list" class="category-chips" aria-label="Available colors"></div>
+    </section>
+
+    <section class="card" aria-labelledby="users-heading">
+      <div class="section-header">
+        <h2 id="users-heading">Users</h2>
+      </div>
+
+      <form id="user-form" class="inline-form">
+        <label for="user-name-input" class="sr-only">New user name</label>
+        <input
+          id="user-name-input"
+          type="text"
+          placeholder="New user name (e.g., Anna, Marek)"
+          required
+        />
+        <button type="submit" class="btn btn-secondary">Add User</button>
+      </form>
+
+      <div id="user-list" class="category-chips" aria-label="Available users"></div>
+    </section>
+
     <section class="card" aria-labelledby="task-form-heading">
       <div class="section-header">
         <h2 id="task-form-heading">Add Task</h2>
@@ -42,7 +87,7 @@
       </div>
 
       <form id="task-form" class="task-form">
-        <div class="form-row">
+        <div class="form-row-4">
           <div class="form-field">
             <label for="task-title">Title *</label>
             <input id="task-title" type="text" placeholder="Enter task title" required />
@@ -53,6 +98,42 @@
             <select id="task-category">
               <option value="">Uncategorized</option>
             </select>
+          </div>
+
+          <div class="form-field">
+            <label for="task-color">Color</label>
+            <select id="task-color">
+              <option value="">No Color</option>
+              <option value="__new__">+ Create New Color...</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="task-user">User</label>
+            <select id="task-user">
+              <option value="">Unassigned</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="new-task-color-fields" class="inline-color-create hidden">
+          <div class="form-field flex-grow">
+            <label for="task-new-color-name">New Color Name *</label>
+            <input
+              id="task-new-color-name"
+              type="text"
+              placeholder="e.g., High Priority"
+            />
+          </div>
+
+          <div class="form-field">
+            <label for="task-new-color-hex">Swatch</label>
+            <input
+              id="task-new-color-hex"
+              type="color"
+              value="#dc2626"
+              title="Pick new color"
+            />
           </div>
         </div>
 
@@ -76,6 +157,20 @@
             <label for="filter-category">Category</label>
             <select id="filter-category">
               <option value="">All Categories</option>
+            </select>
+          </div>
+
+          <div class="filter-group">
+            <label for="filter-color">Color</label>
+            <select id="filter-color">
+              <option value="">All Colors</option>
+            </select>
+          </div>
+
+          <div class="filter-group">
+            <label for="filter-user">User</label>
+            <select id="filter-user">
+              <option value="">All Users</option>
             </select>
           </div>
 
